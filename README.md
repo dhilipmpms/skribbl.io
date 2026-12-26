@@ -1,1 +1,1 @@
-# skribbl
+# skribbl.io
