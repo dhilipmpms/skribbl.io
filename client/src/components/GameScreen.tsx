@@ -104,6 +104,7 @@ export const GameScreen: React.FC<GameScreenProps> = ({
   const settingsWrapRef = useRef<HTMLDivElement | null>(null);
   const settingsBtnRef = useRef<HTMLButtonElement | null>(null);
   const mobileFormRef = useRef<HTMLFormElement | null>(null);
+  const chatInputRef = useRef<HTMLInputElement | null>(null);
 
   const scrollChatToBottom = useCallback((smooth = false) => {
     const el = chatScrollRef.current;
@@ -254,12 +255,17 @@ export const GameScreen: React.FC<GameScreenProps> = ({
     };
   }
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const text = chatInput.trim();
-    if (!text) return;
-    onSendChat(text);
-    setChatInput('');
+    if (text) {
+      onSendChat(text);
+      setChatInput('');
+    }
+    const input = chatInputRef.current;
+    if (input && document.activeElement !== input) {
+      input.focus({ preventScroll: true });
+    }
   };
 
   const inputPlaceholder =
@@ -272,6 +278,7 @@ export const GameScreen: React.FC<GameScreenProps> = ({
   const chatForm = (formClassName: string, ref?: React.RefObject<HTMLFormElement>) => (
     <form ref={ref} className={formClassName} onSubmit={handleSubmit}>
       <input
+        ref={chatInputRef}
         type="text"
         className="studio-input chat-input"
         placeholder={inputPlaceholder}
@@ -286,7 +293,13 @@ export const GameScreen: React.FC<GameScreenProps> = ({
         autoComplete="off"
         enterKeyHint="send"
       />
-      <button type="submit" className="btn-studio btn-cobalt btn-sm chat-send-btn" aria-label="Send message">
+      <button
+        type="submit"
+        className="btn-studio btn-cobalt btn-sm chat-send-btn"
+        aria-label="Send message"
+        onPointerDown={(e) => e.preventDefault()}
+        onMouseDown={(e) => e.preventDefault()}
+      >
         <Send size={16} strokeWidth={2.6} aria-hidden="true" />
       </button>
     </form>

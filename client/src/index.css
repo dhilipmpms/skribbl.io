@@ -633,7 +633,7 @@ button:disabled {
 
 .lobby-grid {
   display: grid;
-  grid-template-columns: 1fr 1.15fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
   gap: 18px;
   align-items: start;
 }
@@ -644,6 +644,8 @@ button:disabled {
   display: flex;
   flex-direction: column;
   gap: 16px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .card-head {
@@ -681,15 +683,24 @@ button:disabled {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .invite-box-text {
   display: flex;
   flex-direction: column;
+  flex: 1 1 0;
   min-width: 0;
 }
 
+.invite-box .btn-studio {
+  flex-shrink: 0;
+}
+
 .invite-url {
+  display: block;
+  width: 100%;
   font-size: 0.82rem;
   font-weight: 600;
   overflow: hidden;
@@ -1696,7 +1707,7 @@ button:disabled {
 
 @media (max-width: 820px) {
   .lobby-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .home-top-fields,
@@ -2288,6 +2299,100 @@ button:disabled {
 
   .segmented-3 {
     grid-template-columns: 1fr;
+  }
+
+  .lobby-wrap {
+    padding:
+      max(10px, env(safe-area-inset-top, 0px))
+      max(12px, env(safe-area-inset-right, 0px))
+      max(24px, env(safe-area-inset-bottom, 0px))
+      max(12px, env(safe-area-inset-left, 0px));
+    overflow-x: clip;
+  }
+
+  .lobby-wrap .top-nav {
+    flex-wrap: wrap;
+    padding: 4px 2px 12px;
+    gap: 8px;
+  }
+
+  .lobby-wrap .lobby-grid {
+    gap: 14px;
+  }
+
+  .lobby-players-card,
+  .lobby-settings-card {
+    padding: 14px;
+    gap: 12px;
+  }
+
+  .lobby-wrap .card-head {
+    flex-wrap: wrap;
+    gap: 8px 10px;
+  }
+
+  .lobby-wrap .card-head > div {
+    min-width: 0;
+  }
+
+  .lobby-wrap .card-head h2 {
+    font-size: 1.15rem;
+  }
+
+  .lobby-wrap .room-code-chip {
+    flex-shrink: 0;
+    padding: 5px 10px;
+    font-size: 0.95rem;
+  }
+
+  .lobby-wrap .card-head .pill-tag {
+    flex-shrink: 0;
+  }
+
+  .lobby-wrap .invite-box {
+    padding: 8px 10px;
+    gap: 8px;
+  }
+
+  .lobby-wrap .invite-url {
+    font-size: 0.78rem;
+  }
+
+  .lobby-wrap .player-lobby-item {
+    min-width: 0;
+  }
+
+  .lobby-wrap .player-lobby-meta strong {
+    overflow-wrap: anywhere;
+  }
+
+  .lobby-wrap .setting-control input[type='range'] {
+    min-width: 0;
+    width: auto;
+  }
+
+  .lobby-wrap .setting-value {
+    flex-shrink: 0;
+  }
+
+  .lobby-wrap .studio-select.compact {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .lobby-wrap .custom-words-head {
+    flex-wrap: wrap;
+    gap: 6px 10px;
+  }
+
+  .lobby-wrap .toggle-chip {
+    flex-shrink: 0;
+  }
+
+  .lobby-wrap .waiting-host-box {
+    padding: 12px;
+    text-align: center;
+    font-size: 0.88rem;
   }
 
   .setting-row {
