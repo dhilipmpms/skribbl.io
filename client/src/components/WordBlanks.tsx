@@ -21,7 +21,7 @@ export const WordBlanks: React.FC<WordBlanksProps> = ({
   if (phase === 'choosing') {
     return (
       <div className="word-blanks-display">
-        <span className="muted-tiny">
+        <span className="muted-tiny word-blanks-choosing-label">
           {isDrawer ? 'Pick a word to draw!' : `${drawerName} is choosing a word...`}
         </span>
       </div>
@@ -30,8 +30,8 @@ export const WordBlanks: React.FC<WordBlanksProps> = ({
 
   if (phase === 'reveal') {
     return (
-      <div className="word-blanks-display">
-        <span className="muted-tiny">The word was</span>
+      <div className="word-blanks-display word-blanks-reveal">
+        <span className="muted-tiny word-blanks-label">The word was</span>
         <span className="word-blanks-text drawer-word">{wordDisplay}</span>
       </div>
     );
@@ -40,7 +40,7 @@ export const WordBlanks: React.FC<WordBlanksProps> = ({
   if (phase === 'drawing' && wordDisplay) {
     return (
       <>
-        <span className="muted-tiny">
+        <span className="muted-tiny word-blanks-label">
           {isDrawer
             ? 'Draw this word'
             : wordMode === 'hidden'
