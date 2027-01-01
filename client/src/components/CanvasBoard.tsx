@@ -20,6 +20,9 @@ interface CanvasBoardProps {
   initialHistory: DrawAction[];
   overlay?: React.ReactNode;
   statusBar?: React.ReactNode;
+  isMobile?: boolean;
+  canvasFrameStyle?: React.CSSProperties;
+  onToolbarHeightChange?: (height: number) => void;
 }
 
 function hexToRgb(hex: string): [number, number, number] {
@@ -196,11 +199,18 @@ export const CanvasBoard: React.FC<CanvasBoardProps> = ({
   initialHistory,
   overlay,
   statusBar,
+  isMobile = false,
+  canvasFrameStyle,
+  onToolbarHeightChange,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const mobileToolbarRef = useRef<HTMLDivElement | null>(null);
+  const colorTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const sizeTriggerRef = useRef<HTMLButtonElement | null>(null);
   const [tool, setTool] = useState<DrawTool>('brush');
   const [color, setColor] = useState<string>(STUDIO_PALETTE[0]);
   const [size, setSize] = useState<number>(BRUSH_SIZES[1]);
+  const [openPicker, setOpenPicker] = useState<'color' | 'size' | null>(null);
 
   // Active local stroke state
   const isDrawingRef = useRef(false);
@@ -342,9 +352,61 @@ export const CanvasBoard: React.FC<CanvasBoardProps> = ({
     };
   };
 
+  // Close mobile pickers when drawing permission or layout mode changes
+  useEffect(() => {
+    if (!canDraw || !isMobile) {
+      setOpenPicker(null);
+    }
+  }, [canDraw, isMobile]);
+
+  // Dismiss mobile pickers on outside click or Escape
+  useEffect(() => {
+    if (!openPicker) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (mobileToolbarRef.current && !mobileToolbarRef.current.contains(e.target as Node)) {
+        setOpenPicker(null);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        const prev = openPicker;
+        setOpenPicker(null);
+        if (prev === 'color') colorTriggerRef.current?.focus();
+        if (prev === 'size') sizeTriggerRef.current?.focus();
+      }
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [openPicker]);
+
+  // Report mobile toolbar height so GameScreen can shrink canvas accurately when keyboard opens
+  useEffect(() => {
+    if (!onToolbarHeightChange) return;
+    if (!isMobile || !canDraw) {
+      onToolbarHeightChange(0);
+      return;
+    }
+    const el = mobileToolbarRef.current;
+    if (!el) {
+      onToolbarHeightChange(0);
+      return;
+    }
+    const report = () => onToolbarHeightChange(Math.ceil(el.getBoundingClientRect().height));
+    report();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(report);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [isMobile, canDraw, onToolbarHeightChange]);
+
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (!canDraw || !socket) return;
     if (e.button !== 0 && e.pointerType === 'mouse') return;
+    if (openPicker) setOpenPicker(null);
 
     const pt = toLogicalPoint(e);
     const ctx = getCtx();
@@ -460,7 +522,7 @@ export const CanvasBoard: React.FC<CanvasBoardProps> = ({
 
   return (
     <div className="canvas-column">
-      <div className="canvas-frame">
+      <div className={`canvas-frame ${canDraw ? 'can-draw' : 'readonly'}`} style={isMobile ? canvasFrameStyle : undefined}>
         <canvas
           ref={canvasRef}
           width={CANVAS_WIDTH}
@@ -476,87 +538,251 @@ export const CanvasBoard: React.FC<CanvasBoardProps> = ({
       </div>
 
       {canDraw ? (
-        <div className="canvas-toolbar" role="toolbar" aria-label="Drawing tools">
-          <div className="toolbar-top">
-            <div className="tool-group">
+        isMobile ? (
+          <div className="mobile-toolbar-wrap" ref={mobileToolbarRef}>
+            {openPicker === 'color' && (
+              <div
+                id="mobile-color-picker"
+                className="mobile-picker-popover color-popover"
+                role="group"
+                aria-label="Color palette"
+              >
+                <div className="mobile-palette-grid">
+                  {STUDIO_PALETTE.map((c) => (
+                    <button
+                      key={c}
+                      type="button"
+                      className={`mobile-palette-swatch ${color === c && tool !== 'eraser' ? 'active' : ''}`}
+                      style={{ backgroundColor: c }}
+                      onClick={() => {
+                        setColor(c);
+                        if (tool === 'eraser') setTool('brush');
+                        setOpenPicker(null);
+                      }}
+                      aria-label={`Color ${c}`}
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {openPicker === 'size' && (
+              <div
+                id="mobile-size-picker"
+                className="mobile-picker-popover size-popover"
+                role="group"
+                aria-label="Brush size"
+              >
+                {BRUSH_SIZES.map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    className={`mobile-size-option ${size === s ? 'active' : ''}`}
+                    onClick={() => {
+                      setSize(s);
+                      setOpenPicker(null);
+                    }}
+                    aria-label={`Size ${s}px`}
+                  >
+                    <span
+                      className="size-dot"
+                      style={{
+                        width: `${Math.min(26, Math.max(6, s * 0.72))}px`,
+                        height: `${Math.min(26, Math.max(6, s * 0.72))}px`,
+                        backgroundColor: tool === 'eraser' ? '#9CA3AF' : color,
+                      }}
+                    />
+                    <span className="mobile-size-label mono">{s}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <div className="canvas-toolbar mobile-canvas-toolbar" role="toolbar" aria-label="Drawing tools">
               <button
                 type="button"
-                className={`tool-btn ${tool === 'brush' ? 'active' : ''}`}
-                onClick={() => setTool('brush')}
-                title="Brush (B)"
+                className={`mobile-tool-btn ${tool === 'brush' ? 'active' : ''}`}
+                onClick={() => {
+                  setTool('brush');
+                  setOpenPicker(null);
+                }}
+                aria-label="Brush"
+                aria-pressed={tool === 'brush'}
+                title="Brush"
               >
-                <Paintbrush size={16} strokeWidth={2.5} />
-                Brush
+                <Paintbrush size={18} strokeWidth={2.4} aria-hidden="true" />
               </button>
               <button
                 type="button"
-                className={`tool-btn ${tool === 'eraser' ? 'active' : ''}`}
-                onClick={() => setTool('eraser')}
-                title="Eraser (E)"
+                className={`mobile-tool-btn ${tool === 'eraser' ? 'active' : ''}`}
+                onClick={() => {
+                  setTool('eraser');
+                  setOpenPicker(null);
+                }}
+                aria-label="Eraser"
+                aria-pressed={tool === 'eraser'}
+                title="Eraser"
               >
-                <Eraser size={16} strokeWidth={2.5} />
-                Eraser
+                <Eraser size={18} strokeWidth={2.4} aria-hidden="true" />
               </button>
               <button
                 type="button"
-                className={`tool-btn ${tool === 'fill' ? 'active' : ''}`}
-                onClick={() => setTool('fill')}
-                title="Flood fill (G)"
+                className={`mobile-tool-btn ${tool === 'fill' ? 'active' : ''}`}
+                onClick={() => {
+                  setTool('fill');
+                  setOpenPicker(null);
+                }}
+                aria-label="Fill"
+                aria-pressed={tool === 'fill'}
+                title="Fill"
               >
-                <PaintBucket size={16} strokeWidth={2.5} />
-                Fill
+                <PaintBucket size={18} strokeWidth={2.4} aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                className="mobile-tool-btn"
+                onClick={() => {
+                  setOpenPicker(null);
+                  handleUndo();
+                }}
+                aria-label="Undo"
+                title="Undo"
+              >
+                <Undo2 size={18} strokeWidth={2.4} aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                className="mobile-tool-btn danger"
+                onClick={() => {
+                  setOpenPicker(null);
+                  handleClear();
+                }}
+                aria-label="Clear canvas"
+                title="Clear"
+              >
+                <Trash2 size={18} strokeWidth={2.4} aria-hidden="true" />
+              </button>
+              <button
+                ref={colorTriggerRef}
+                type="button"
+                className={`mobile-tool-btn picker-trigger ${openPicker === 'color' ? 'open' : ''}`}
+                onClick={() => setOpenPicker((p) => (p === 'color' ? null : 'color'))}
+                aria-label={`Color ${color}`}
+                aria-expanded={openPicker === 'color'}
+                aria-controls="mobile-color-picker"
+                title="Choose color"
+              >
+                <span
+                  className="mobile-color-chip"
+                  style={{ backgroundColor: color }}
+                  aria-hidden="true"
+                />
+              </button>
+              <button
+                ref={sizeTriggerRef}
+                type="button"
+                className={`mobile-tool-btn picker-trigger ${openPicker === 'size' ? 'open' : ''}`}
+                onClick={() => setOpenPicker((p) => (p === 'size' ? null : 'size'))}
+                aria-label={`Brush size ${size}px`}
+                aria-expanded={openPicker === 'size'}
+                aria-controls="mobile-size-picker"
+                title="Choose size"
+              >
+                <span
+                  className="size-dot"
+                  style={{
+                    width: `${Math.min(24, Math.max(6, size * 0.65))}px`,
+                    height: `${Math.min(24, Math.max(6, size * 0.65))}px`,
+                    backgroundColor: tool === 'eraser' ? '#9CA3AF' : color,
+                  }}
+                  aria-hidden="true"
+                />
               </button>
             </div>
-
-            <div className="size-group" role="group" aria-label="Brush size">
-              {BRUSH_SIZES.map((s) => (
+          </div>
+        ) : (
+          <div className="canvas-toolbar" role="toolbar" aria-label="Drawing tools">
+            <div className="toolbar-top">
+              <div className="tool-group">
                 <button
-                  key={s}
                   type="button"
-                  className={`size-btn ${size === s ? 'active' : ''}`}
-                  onClick={() => setSize(s)}
-                  aria-label={`Size ${s}px`}
+                  className={`tool-btn ${tool === 'brush' ? 'active' : ''}`}
+                  onClick={() => setTool('brush')}
+                  title="Brush (B)"
                 >
-                  <span
-                    className="size-dot"
-                    style={{
-                      width: `${Math.min(24, Math.max(6, s * 0.65))}px`,
-                      height: `${Math.min(24, Math.max(6, s * 0.65))}px`,
-                      backgroundColor: tool === 'eraser' ? '#9CA3AF' : color,
-                    }}
-                  />
+                  <Paintbrush size={16} strokeWidth={2.5} />
+                  Brush
                 </button>
+                <button
+                  type="button"
+                  className={`tool-btn ${tool === 'eraser' ? 'active' : ''}`}
+                  onClick={() => setTool('eraser')}
+                  title="Eraser (E)"
+                >
+                  <Eraser size={16} strokeWidth={2.5} />
+                  Eraser
+                </button>
+                <button
+                  type="button"
+                  className={`tool-btn ${tool === 'fill' ? 'active' : ''}`}
+                  onClick={() => setTool('fill')}
+                  title="Flood fill (G)"
+                >
+                  <PaintBucket size={16} strokeWidth={2.5} />
+                  Fill
+                </button>
+              </div>
+
+              <div className="size-group" role="group" aria-label="Brush size">
+                {BRUSH_SIZES.map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    className={`size-btn ${size === s ? 'active' : ''}`}
+                    onClick={() => setSize(s)}
+                    aria-label={`Size ${s}px`}
+                  >
+                    <span
+                      className="size-dot"
+                      style={{
+                        width: `${Math.min(24, Math.max(6, s * 0.65))}px`,
+                        height: `${Math.min(24, Math.max(6, s * 0.65))}px`,
+                        backgroundColor: tool === 'eraser' ? '#9CA3AF' : color,
+                      }}
+                    />
+                  </button>
+                ))}
+              </div>
+
+              <div className="tool-group">
+                <button type="button" className="tool-btn" onClick={handleUndo} title="Undo (Ctrl+Z)">
+                  <Undo2 size={16} strokeWidth={2.5} />
+                  Undo
+                </button>
+                <button type="button" className="tool-btn danger" onClick={handleClear} title="Clear canvas">
+                  <Trash2 size={16} strokeWidth={2.5} />
+                  Clear
+                </button>
+              </div>
+            </div>
+
+            <div className="palette-grid" role="group" aria-label="Color palette">
+              {STUDIO_PALETTE.map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  className={`palette-swatch ${color === c && tool !== 'eraser' ? 'active' : ''}`}
+                  style={{ backgroundColor: c }}
+                  onClick={() => {
+                    setColor(c);
+                    if (tool === 'eraser') setTool('brush');
+                  }}
+                  aria-label={`Color ${c}`}
+                />
               ))}
             </div>
-
-            <div className="tool-group">
-              <button type="button" className="tool-btn" onClick={handleUndo} title="Undo (Ctrl+Z)">
-                <Undo2 size={16} strokeWidth={2.5} />
-                Undo
-              </button>
-              <button type="button" className="tool-btn danger" onClick={handleClear} title="Clear canvas">
-                <Trash2 size={16} strokeWidth={2.5} />
-                Clear
-              </button>
-            </div>
           </div>
-
-          <div className="palette-grid" role="group" aria-label="Color palette">
-            {STUDIO_PALETTE.map((c) => (
-              <button
-                key={c}
-                type="button"
-                className={`palette-swatch ${color === c && tool !== 'eraser' ? 'active' : ''}`}
-                style={{ backgroundColor: c }}
-                onClick={() => {
-                  setColor(c);
-                  if (tool === 'eraser') setTool('brush');
-                }}
-                aria-label={`Color ${c}`}
-              />
-            ))}
-          </div>
-        </div>
+        )
       ) : (
         statusBar && <div className="viewer-status-bar">{statusBar}</div>
       )}
